@@ -16,11 +16,27 @@ const THEMES = {
 };
 
 const DEFAULT_MINUTES = 25;
+const STORAGE_KEY = 'night-focus-sessions';
 
 const formatTime = (seconds) => {
   const mm = String(Math.floor(seconds / 60)).padStart(2, '0');
   const ss = String(seconds % 60).padStart(2, '0');
   return `${mm}:${ss}`;
+};
+
+const loadStoredSessions = () => {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+};
+
+const persistSessions = (sessions) => {
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(sessions));
 };
 
 export function App() {
@@ -37,10 +53,7 @@ export function App() {
   }, [remaining, totalSeconds]);
 
   useEffect(() => {
-    fetch('/api/sessions')
-      .then((res) => res.json())
-      .then((data) => setSessions(data.sessions))
-      .catch(() => setSessions([]));
+    setSessions(loadStoredSessions());
   }, []);
 
   useEffect(() => {
@@ -51,7 +64,9 @@ export function App() {
         if (prev <= 1) {
           clearInterval(id);
           setIsRunning(false);
-          saveSession();
+          setTimeout(() => {
+            saveSession();
+          }, 0);
           return 0;
         }
         return prev - 1;
@@ -59,23 +74,23 @@ export function App() {
     }, 1000);
 
     return () => clearInterval(id);
-  }, [isRunning]);
+  }, [isRunning, minutes, selectedTheme]);
 
-  const saveSession = async () => {
+  const saveSession = () => {
     if (!selectedTheme) return;
-    const payload = {
+
+    const session = {
+      id: Date.now(),
       theme: selectedTheme,
       minutes,
       completedAt: new Date().toISOString()
     };
 
-    const res = await fetch('/api/sessions', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload)
+    setSessions((prev) => {
+      const updated = [session, ...prev].slice(0, 50);
+      persistSessions(updated);
+      return updated;
     });
-    const data = await res.json();
-    setSessions((prev) => [data.session, ...prev]);
   };
 
   const resetTimer = () => {
